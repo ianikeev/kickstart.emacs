@@ -72,6 +72,7 @@
   - [[#telegram-support][Telegram Support]]
   - [[#add-denote][Add Denote]]
   - [[#ace-window-setup][Ace-window setup]]
+  - [[#add-niori-for-development][Add Niori for development]]
 
 * Introduction
 #+begin_src emacs-lisp :tangle no
@@ -761,6 +762,18 @@ Only works with package.el.
       (async-package-do-action t))
 #+end_src
 
+*** Quelpa
+#+begin_src emacs-lisp
+    (unless (package-installed-p 'quelpa)
+      (with-temp-buffer
+        (url-insert-file-contents "https://raw.githubusercontent.com/quelpa/quelpa/master/quelpa.el")
+        (eval-buffer)
+        (quelpa-self-upgrade)))
+
+    (setq quelpa-checkout-melpa-p nil
+          )
+#+end_src
+
 ** Good Defaults
 #+begin_src emacs-lisp
     (use-package emacs
@@ -1373,7 +1386,9 @@ Much easier than org-tempo
       :init
       (setq org-startup-indented t
             org-src-tab-acts-natively t
-            org-src-fontify-natively t)
+            org-src-fontify-natively t
+            org-directory my/org-root-directory
+            org-agenda-files (list my/org-agenda-directory))
       :custom
       (org-edit-src-content-indentation 4) ; Set src block automatic indent to 4 instead of 2.
       (org-return-follows-link t)   ; Sets RETURN key in org-mode to follow links
@@ -2755,8 +2770,9 @@ Install TDLib according to the instructions at https://zevlg.github.io/telega.el
 #+begin_src emacs-lisp
     (use-package denote
       :ensure t
+      :init
+      (setq denote-directory my/org-denote-directory)
       :custom
-      (denote-directory (expand-file-name "~/Documents/notes/"))
       (denote-file-type 'org)
       (denote-sort-keywords t)
       (denote-date-prompt-use-org-read-date t)
@@ -2786,4 +2802,10 @@ Bound to =M-0=.
       (aw-scope 'frame)
       (aw-keys '(?a ?s ?d ?f ?g ?h ?j ?k ?l))
       (aw-dispatch-always 1))
+#+end_src
+
+** Add Niori for development
+#+begin_src emacs-lisp
+    (add-to-list 'load-path "~/source/elisp/niori.el/")
+    (autoload 'niori "niori" "Launch Niori" t)
 #+end_src
