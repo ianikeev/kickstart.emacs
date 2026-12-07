@@ -665,26 +665,30 @@ plus =M-x package-install= by hand.
 
     (setq use-package-ensure-function #'my/ensure-installed)
 
-    (defun my/ensure-installed (name _ensure _state &rest _)
+    (defun my/ensure-installed (name ensure state &rest _)
       "Bounded, network-tolerant package bootstrap via the supported seam."
-      (unless (package-installed-p name)
-        (if my/package-network-down
-            (message "[bootstrap] network down; skipping %s" name)
-          (condition-case err
-              (let ((result (with-timeout (my/package-bootstrap-timeout 'timed-out)
-                              (unless (or my/package-refresh-done
-                                          (assoc name package-archive-contents))
-                                (package-refresh-contents)
-                                (setq my/package-refresh-done t))
-                              (package-install name)
-                              'installed)))
-                (unless (eq result 'installed)
-                  (setq my/package-network-down t)
-                  (message "[bootstrap] %s timed out; skipping" name)))
-            ((error timeout)
-             (setq my/package-network-down t)
-             (message "[bootstrap] could not install %s (%s); skipping"
-                      name (error-message-string err)))))))
+      (when ensure
+        (unless (package-installed-p name)
+          (if my/package-network-down
+              (message "[bootstrap] network down; skipping %s" name)
+            (condition-case err
+                (let ((result
+                       (with-timeout (my/package-bootstrap-timeout 'timed-out)
+                         (unless
+                             (or my/package-refresh-done
+                                 (and (boundp 'package-archive-contents)
+                                      (assoc name package-archive-contents)))
+                           (package-refresh-contents)
+                           (setq my/package-refresh-done t))
+                         (package-install name)
+                         'installed)))
+                  (unless (eq result 'installed)
+                    (setq my/package-network-down t)
+                    (message "[bootstrap] %s timed out; skipping" name)))
+              ((error timeout)
+               (setq my/package-network-down t)
+               (message "[bootstrap] could not install %s (%s); skipping"
+                        name (error-message-string err))))))))
 #+end_src
 
 **** Most used parts of use-package
@@ -1683,22 +1687,13 @@ One alternative is ivy and counsel, check out the [[https://github.com/MiniApoll
 #+begin_src emacs-lisp
     (use-package vertico
       :hook (after-init . vertico-mode)
-      ;; Vim keybinds
-      ;; :bind (:map vertico-map
-      ;;            ("C-j" . vertico-next)
-      ;;            ("C-k" . vertico-previous)
-      ;;            ("C-u" . vertico-scroll-down)
-      ;;            ("C-d" . vertico-scroll-up))
       :custom
-      (vertico-cycle t)) ; Enable cycling for `vertico-next/previous'
-
-    (use-package vertico-directory
-      :ensure nil
-      :after vertico
-      :bind (:map vertico-map
-    	      ("RET" . vertico-directory-enter)
-    	      ("DEL" . vertico-directory-delete-char)
-    	      ("M-DEL" . vertico-directory-delete-word)))
+      (vertico-cycle t)
+      :config
+      (require 'vertico-directory)
+      (define-key vertico-map (kbd "RET") #'vertico-directory-enter)
+      (define-key vertico-map (kbd "DEL") #'vertico-directory-delete-char)
+      (define-key vertico-map (kbd "M-DEL") #'vertico-directory-delete-word))
 
     (use-package marginalia
       :after vertico
@@ -1998,7 +1993,7 @@ Common Lisp and Emacs Lisp editing support etc.
         (with-current-buffer buf
           (unless (derived-mode-p 'eww-mode)
             (eww-mode)))
-        (when-let ((win (display-buffer buf)))
+        (when-let* ((win (display-buffer buf)))
           (select-window win)
           (with-current-buffer buf
             (eww url)))))
