@@ -6,6 +6,7 @@
 /session.*
 *.elc
 *.eld
+*.bak
 CVS
 .svn
 *~
