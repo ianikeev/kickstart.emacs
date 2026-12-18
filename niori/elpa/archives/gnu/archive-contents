@@ -747,12 +747,12 @@
       (:authors ("Mohamed Suliman" . "sulimanm@tcd.ie"))
       (:commit . "247a9b66d67b3fe409eda8f896feae87546f5b4d"))])
  (denote-org
-  . [(0 3 0) ((emacs (28 1)) (denote (4 0 0)))
+  . [(0 3 1) ((emacs (28 1)) (denote (4 0 0)))
      "Denote extensions for Org mode" tar
      ((:url . "https://github.com/protesilaos/denote-org")
       (:maintainer "Protesilaos" . "info@protesilaos.com")
       (:authors ("Protesilaos" . "info@protesilaos.com"))
-      (:commit . "b6b788db84fbf0c918bce6b3ce65508dd651bb4c"))])
+      (:commit . "a2e41458a014ebeefa19b197801ab7792b2ae05a"))])
  (denote-review
   . [(1 0 7) ((emacs (28 1)) (denote (4 1 3)))
      "implements review process for denote notes" tar
@@ -1264,14 +1264,14 @@
       (:maintainer "Lawrence Mitchell" . "wence@gmx.li")
       (:url . "http://github.com/wence-/f90-iface/"))])
  (ffs
-  . [(0 2 3) ((emacs (27 1)))
+  . [(0 2 5) ((emacs (27 1)))
      "Form feed-separated plain text presentations" tar
-     ((:url . "https://git.kelar.org/~bandali/ffs")
+     ((:url . "https://www.shemshak.org/~amin/ffs")
       (:keywords "convenience" "focus" "narrowing" "outlines"
 		 "presentation" "text")
       (:maintainer "Amin Bandali" . "bandali@gnu.org")
       (:authors ("Amin Bandali" . "bandali@gnu.org"))
-      (:commit . "e7d9c6f673b4e65e2bdc8036d8c90a7b7195ddca"))])
+      (:commit . "8236293fc1914f3baee4c6fe1438d887c44d91e9"))])
  (filechooser
   . [(0 3 0) ((emacs (28 1)) (compat (29 1)))
      "An xdg-desktop-portal filechooser" tar
@@ -1865,13 +1865,13 @@
       (:authors ("Enrico Flor" . "enrico@eflor.net"))
       (:commit . "7e30b492ec594e641727fb31d07291e767d0897a"))])
  (leaf
-  . [(4 5 6) ((emacs (24 1)))
+  . [(4 5 7) ((emacs (24 1)))
      "Simplify your init.el configuration, extended use-package" tar
      ((:url . "https://github.com/conao3/leaf.el")
       (:keywords "lisp" "settings")
       (:maintainer "Naoya Yamashita" . "conao3@gmail.com")
       (:authors ("Naoya Yamashita" . "conao3@gmail.com"))
-      (:commit . "aab780a2689788fb7198292982eb64111f1d7d6b"))])
+      (:commit . "064fe1b078e7171ca096f7e57295a000db3e0b38"))])
  (lentic
   . [(0 12) ((emacs (25)) (m-buffer (0 13)) (dash (2 5 0)))
      "One buffer as a view of another" tar
@@ -1935,14 +1935,14 @@
       (:authors ("Sean Whitton" . "spwhitton@spwhitton.name"))
       (:commit . "00b8f65effe4f2673e6450d70000644b266aa78a"))])
  (llm
-  . [(0 34 0)
+  . [(0 34 2)
      ((emacs (28 1)) (plz (0 8)) (plz-event-source (0 1 1))
       (plz-media-type (0 2 1)) (compat (29 1)))
      "Interface to pluggable llm backends" tar
      ((:url . "https://github.com/ahyatt/llm")
       (:maintainer "Andrew Hyatt" . "ahyatt@gmail.com")
       (:authors ("Andrew Hyatt" . "ahyatt@gmail.com"))
-      (:commit . "21e79e0de52e1f134516b7c92d38e3b18b0a4ba1"))])
+      (:commit . "394904ec3aed2c6a797101f8694f5cd58d8663ce"))])
  (lmc
   . [(1 4) nil "Little Man Computer in Elisp" tar
      ((:maintainer "Stefan Monnier" . "monnier@iro.umontreal.ca")
@@ -2050,7 +2050,7 @@
       (:authors ("Ian Martins" . "ianxm@jhu.edu"))
       (:commit . "da128406fca3eeb66358d479082cd78f2fdeabb4"))])
  (matlab-mode
-  . [(8 2 2) ((emacs (27 2))) "Major mode for MATLAB(R) dot-m files"
+  . [(8 2 3) ((emacs (27 2))) "Major mode for MATLAB(R) dot-m files"
      tar
      ((:url . "https://github.com/mathworks/Emacs-MATLAB-Mode")
       (:keywords "matlab(r)")
@@ -2059,7 +2059,7 @@
 		   ("John Ciolfi" . "john.ciolfi.32@gmail.com"))
       (:authors ("Matt Wette" . "mwette@alumni.caltech.edu")
 		("Eric M. Ludlam" . "eludlam@mathworks.com"))
-      (:commit . "8c647ab2e395da6216eab46afe112e7af3317fc5"))])
+      (:commit . "65bf66f9b680e039557fbccc2b14f5e99d86325d"))])
  (mct
   . [(1 1 1) ((emacs (29 4))) "Minibuffer Confines Transcended" tar
      ((:url . "https://github.com/protesilaos/mct")

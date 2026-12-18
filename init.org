@@ -72,6 +72,7 @@
   - [[#telegram-support][Telegram Support]]
   - [[#add-denote][Add Denote]]
   - [[#ace-window-setup][Ace-window setup]]
+  - [[#email-support-based-on-protesilaoss-setup][Email support based on Protesilaos's setup]]
   - [[#add-niori-for-development][Add Niori for development]]
 
 * Introduction
@@ -774,8 +775,7 @@ Only works with package.el.
         (eval-buffer)
         (quelpa-self-upgrade)))
 
-    (setq quelpa-checkout-melpa-p nil
-          )
+    (setq quelpa-checkout-melpa-p nil)
 #+end_src
 
 ** Good Defaults
@@ -828,7 +828,7 @@ Only works with package.el.
       (c-ts-mode-indent-offset 4) ; Fix weird indentation in c-ts (C, C++)
       (go-ts-mode-indent-offset 4) ; Fix weird indentation in go-ts
 
-      ;; (display-fill-column-indicator-column 80) ; Set line length indicator to 80 characters
+      (display-fill-column-indicator-column 80) ; Set line length indicator to 80 characters
       (whitespace-style '(face tabs tab-mark trailing))
 
       ;; (make-backup-files nil) + (auto-save-default nil) means a crash
@@ -944,8 +944,8 @@ Note: The Leader key is what you will press when you want to access your keybind
       (general-create-definer start/leader-keys
         ;; :states '(normal insert visual motion emacs) ; <- evil
         :keymaps 'override
-        :prefix "C-c"
-        :global-prefix "C-c") ; Set global leader key so we can access our keybindings from any state
+        :prefix "C-SPC"
+        :global-prefix "C-SPC") ; Set global leader key so we can access our keybindings from any state
 
       (start/leader-keys
         "." '(find-file :wk "Find file")
@@ -1118,8 +1118,8 @@ Use consult-theme to easily try out themes (*Epilepsy* Warning).
 
     (use-package auto-dark
       :ensure t
-      ;; :custom (auto-dark-themes '((modus-vivendi) (modus-operandi)))
-      :custom (auto-dark-themes '((ef-dark) (ef-light)))
+      :custom (auto-dark-themes '((modus-vivendi-tinted) (modus-operandi-tinted)))
+      ;; :custom (auto-dark-themes '((ef-dark) (ef-light)))
       :config (auto-dark-mode 1))
 #+end_src
 
@@ -1367,7 +1367,7 @@ Use C-SPC tab to uncomment the lines.
 #       :mode "\\.lua\\'") ; Only start in a lua file
 # #+end_src
 
-*** Org Mode
+*** DONE Org Mode
 One of the things that Emacs is loved for.
 Once you've used it for a bit, you'll understand why people love it. Even reading about it can be inspiring!
 For example, this document is effectively the source code and descriptions bound into the one document,
@@ -2626,7 +2626,7 @@ see the commented block below for elfeed-tube.)
             httpd-port 8765))
 
     ;; Start automatically
-    (add-hook 'emacs-startup-hook #'elfeed-web-start)
+    ;; (add-hook 'emacs-startup-hook #'elfeed-web-start)
 
     (defun my/elfeed-play-in-mpv ()
       "Play the URL of the entry shown in `elfeed-show-mode' with mpv."
@@ -2787,7 +2787,7 @@ Install TDLib according to the instructions at https://zevlg.github.io/telega.el
 #+end_src
 
 ** Ace-window setup
-Bound to =M-0=.
+Bound to =M-o=.
 #+begin_src emacs-lisp
     (use-package ace-window
       :ensure t
@@ -2798,6 +2798,9 @@ Bound to =M-0=.
       (aw-keys '(?a ?s ?d ?f ?g ?h ?j ?k ?l))
       (aw-dispatch-always 1))
 #+end_src
+
+** Email support based on Protesilaos's setup
+
 
 ** Add Niori for development
 #+begin_src emacs-lisp

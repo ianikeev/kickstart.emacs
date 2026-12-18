@@ -51,7 +51,7 @@
 ;; Startup about 0.01
 (set-face-attribute 'default nil
                     :font "Iosevka" ; Set your favorite type of font or download JetBrains Mono
-                    :height 160
+                    :height 200
                     :weight 'regular)
 
 (set-face-attribute 'variable-pitch nil
