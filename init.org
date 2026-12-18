@@ -940,12 +940,13 @@ Note: The Leader key is what you will press when you want to access your keybind
       ;; :after (evil) ; <- evil
       :config
       ;; (general-evil-setup) ; <- evil
-      ;; Set up 'C-SPC' as the leader key
+      ;; Set up 'C-c' as the leader key,
+      ;; I cannot use C-SPC as in the original config as it interferes with ``Set mark''
       (general-create-definer start/leader-keys
         ;; :states '(normal insert visual motion emacs) ; <- evil
         :keymaps 'override
-        :prefix "C-SPC"
-        :global-prefix "C-SPC") ; Set global leader key so we can access our keybindings from any state
+        :prefix "C-c"
+        :global-prefix "C-c") ; Set global leader key so we can access our keybindings from any state
 
       (start/leader-keys
         "." '(find-file :wk "Find file")
@@ -2800,7 +2801,28 @@ Bound to =M-o=.
 #+end_src
 
 ** Email support based on Protesilaos's setup
+This email setup is based on the latest edition of [[https://protesilaos.com/emacs/dotemacs][Protesilaos's Emacs setup]].
 
+#+begin_src emacs-lisp
+    (when (executable-find "notmuch")
+      (require 'notmuch))
+
+    (setq auth-sources '("~/.authinfo.gpg"))
+
+    ;; Fastmail SMTP submission.
+    (setq message-send-mail-function #'smtpmail-send-it
+          smtpmail-smtp-server "smtp.fastmail.com"
+          smtpmail-smtp-service 465
+          smtpmail-stream-type 'ssl)
+
+    (setq notmuch-identities
+          '("Igor Anikeev <ianikeev@fastmail.com"))
+
+    (setq notmuch-always-prompt-for-sender nil)
+
+    (setq notmuch-fcc-dirs
+          '(("ianikeev@fastmail.com" . "Fastmail/Sent")))
+#+end_src
 
 ** Add Niori for development
 #+begin_src emacs-lisp
