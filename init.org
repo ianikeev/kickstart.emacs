@@ -1368,6 +1368,94 @@ Use C-SPC tab to uncomment the lines.
 #       :mode "\\.lua\\'") ; Only start in a lua file
 # #+end_src
 
+*** Rexx (ooRexx / Regina)
+
+#+begin_src emacs-lisp
+    (defvar my-rexx-checker 'rexxc
+      "Syntax checker: `regina' (Regina, `regina -c') or `rexxc' (ooRexx compiler).")
+
+    (defun my-rexx-check-command (file)
+      (pcase my-rexx-checker
+        ('regina (list "regina" "-c" file "/dev/null"))
+        ('rexxc  (list "rexxc" file))))   ; check `rexxc` args on your box
+
+    (defun my-rexx-diag (buf line msg)
+      (with-current-buffer buf
+        (save-excursion
+          (save-restriction
+            (widen)
+            (goto-char (point-min))
+            (forward-line (1- (max 1 line)))
+            (flymake-make-diagnostic buf (line-beginning-position)
+                                     (line-end-position) :error msg)))))
+
+    (defun my-rexx-parse-diagnostics (out buf)
+      (let ((case-fold-search t) (diags nil))
+        (dolist (l (split-string out "[\r\n]+" t))
+          (when (and (string-match "line[ \t]+\\([0-9]+\\)" l)
+                     (string-match-p "error\\|syntax" l))
+            (push (my-rexx-diag buf
+                                (string-to-number (match-string 1 l)) l)
+                  diags)))
+        (nreverse diags)))
+
+    (defun my-rexx-flymake (report-fn &rest _args)
+      "Flymake backend: syntax-check buffer contents (even unsaved) via the interpreter."
+      (let ((buf (current-buffer))
+            (tmp (make-temp-file "rexx-check" nil ".rex")))
+        (unwind-protect
+            (progn
+              (with-current-buffer buf
+                (save-restriction (widen)
+                                  (write-region (point-min) (point-max) tmp nil 'silent)))
+              (funcall report-fn
+                       (my-rexx-parse-diagnostics
+                        (with-temp-buffer
+                          (process-file shell-file-name nil t nil shell-command-switch
+                                        (concat (mapconcat #'shell-quote-argument
+                                                           (my-rexx-check-command tmp) " ")
+                                                " 2>&1"))
+                          (buffer-string))
+                        buf)))
+          (delete-file tmp))))
+
+    (defun my-rexx-run ()
+      "Run current script with its shebang interpreter (Regina or ooRexx), or ask."
+      (interactive)
+      (unless (buffer-file-name) (user-error "Buffer is not visiting a file"))
+      (when (buffer-modified-p) (save-buffer))
+      (let ((interp (or (save-excursion
+                          (goto-char (point-min))
+                          (when (re-search-forward
+                                 "^#![ \t]*.*\\<\\(regina\\|rexx\\)\\>" nil t)
+                            (match-string 1)))
+                        (completing-read "Interpreter: " '("regina" "rexx")
+                                         nil t nil nil "regina"))))
+        (compile (format "%s %s" (shell-quote-argument interp)
+                         (shell-quote-argument buffer-file-name)))))
+
+    (defun my-rexx-check ()
+      "Syntax-check current buffer (Flymake)."
+      (interactive)
+      (unless flymake-mode (flymake-mode))
+      (flymake-start))
+
+    (use-package rexx-mode
+      :vc (:url "https://github.com/dboyes99/rexx-mode" :rev :newest)
+      :mode (("\\.rexx?\\'" . rexx-mode))          ; .rex and .rexx
+      :interpreter (("\\(rexx\\|regina\\)" . rexx-mode)) ; #!/usr/bin/rexx | regina
+      :bind (:map rexx-mode-map
+                  ("C-c C-r" . my-rexx-run)
+                  ("C-c C-k" . my-rexx-check))
+      :config
+      (add-hook 'rexx-mode-hook #'flymake-mode)
+      (add-hook 'rexx-mode-hook
+                (lambda ()
+                  (add-hook 'flymake-diagnostic-functions #'my-rexx-flymake nil t)
+                  (setq-local imenu-generic-expression
+                              '(("Routines" "^[ \t]*::[ \t]*\\(ROUTINE\\|METHOD\\|CLASS\\|ATTRIBUTE\\)[ \t]+\\([A-Za-z@#$!?_][A-Za-z0-9@#$!?_.]*\\)" 2))))))
+#+end_src
+
 *** DONE Org Mode
 One of the things that Emacs is loved for.
 Once you've used it for a bit, you'll understand why people love it. Even reading about it can be inspiring!
