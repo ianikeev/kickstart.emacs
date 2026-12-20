@@ -2809,20 +2809,32 @@ This email setup is based on the latest edition of [[https://protesilaos.com/ema
 
     (setq auth-sources '("~/.authinfo.gpg"))
 
-    ;; Fastmail SMTP submission.
-    (setq message-send-mail-function #'smtpmail-send-it
-          smtpmail-smtp-server "smtp.fastmail.com"
-          smtpmail-smtp-service 465
-          smtpmail-stream-type 'ssl)
+    ;; We use a rexx script to distinguish mail transport for Gmail and
+    ;; better-behaved email services
+    (setq sendmail-program (expand-file-name "~/.local/bin/emacs-sendmail")
+          message-send-mail-function #'message-send-mail-with-sendmail
+          message-sendmail-envelope-from 'header)
 
     (setq notmuch-identities
-          '("Igor Anikeev <ianikeev@fastmail.com"))
+          '("Igor Anikeev <ianikeev@fastmail.com>"
+            "Igor Anikeev <igor@twoladsandacat.com>"
+            "Igor Anikeev <ianikeev@gmail.com>"))
 
     (setq notmuch-always-prompt-for-sender nil)
 
     (setq notmuch-fcc-dirs
-          '(("ianikeev@fastmail.com" . "Fastmail/Sent")))
+          '(("ianikeev@fastmail.com" . "Fastmail/Sent")
+            ("igor@twoladsandacat.com" . "Infomaniak/Sent")))
+
+    ;; OpenPGP
+    (require 'mml-sec)
+    (setq mml-secure-openpgp-sign-with-sender t)
+    (add-hook 'message-setup-hook #'mml-secure-sign-pgpmime)
+
 #+end_src
+
+#+RESULTS:
+| mml-secure-sign-pgpmime |
 
 ** Add Niori for development
 #+begin_src emacs-lisp
