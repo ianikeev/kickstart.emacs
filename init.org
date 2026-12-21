@@ -73,6 +73,7 @@
   - [[#add-denote][Add Denote]]
   - [[#ace-window-setup][Ace-window setup]]
   - [[#email-support-based-on-protesilaoss-setup][Email support based on Protesilaos's setup]]
+  - [[#gnus-with-the-scripts-as-transport][Gnus with the scripts as transport]]
   - [[#add-niori-for-development][Add Niori for development]]
 
 * Introduction
@@ -2921,8 +2922,11 @@ This email setup is based on the latest edition of [[https://protesilaos.com/ema
 
 #+end_src
 
-#+RESULTS:
-| mml-secure-sign-pgpmime |
+** Gnus with the scripts as transport
+
+#+begin_src emacs-lisp
+
+#+end_src
 
 ** Add Niori for development
 #+begin_src emacs-lisp
