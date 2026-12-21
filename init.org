@@ -1,3 +1,4 @@
+r
 #+Title: Kickstart.emacs
 #+Author: MiniApollo
 #+Description: Blazingly fast starting point for your Emacs configuration.
@@ -1606,7 +1607,7 @@ Adds the lisp directory to Emacs's load path to search for elisp files.
 This is necessary because Emacs does not search the entire user-emacs-directory.
 The directory name can be anything, just add it to the load-path.
 #+begin_src emacs-lisp
-    ;; (add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory))
+    (add-to-list 'load-path (expand-file-name "lisp" user-emacs-directory))
 #+end_src
 
 ** Sourcing the files
@@ -2925,7 +2926,8 @@ This email setup is based on the latest edition of [[https://protesilaos.com/ema
 ** Gnus with the scripts as transport
 
 #+begin_src emacs-lisp
-
+    (with-eval-after-load 'gnus
+      (gnus-declare-backend "mynotmuch" 'mail))
 #+end_src
 
 ** Add Niori for development

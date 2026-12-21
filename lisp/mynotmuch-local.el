@@ -30,6 +30,22 @@
               "Notmuch: " (cdr group) "\n")))
   t)
 
+(deffoo mynotmuch-request-list (&optional server)
+  (when (and server
+             (not (mynotmuch-server-opened server)))
+    (mynotmuch-open-server server))
+  (with-current-buffer nntp-server-buffer
+    (erase-buffer)
+    (dolist (group mynotmuch-groups)
+      (let ((count
+             (length
+              (mynotmuch--search-message-ids (cdr group)))))
+        (insert
+         (format "%s %d 1 y\n"
+                 (car group)
+                 count))))
+    t))
+
 (defun mynotmuch--search-message-ids (query)
   "Return message IDs matching Notmuch QUERY, newest first."
   (with-temp-buffer
@@ -104,6 +120,36 @@
   (replace-regexp-in-string
    "[\t\n\r]+" " " (or value "")))
 
+(defun mynotmuch--retrieve-headers (ids)
+  "Retrieve Notmuch headers for IDS in batches of 200."
+  (let (messages)
+    (while ids
+      (let* ((batch
+              (seq-take ids 200))
+             (query
+              (mapconcat
+               (lambda (id)
+                 (concat "id:" id))
+               batch " OR "))
+             (batch-messages
+              (with-temp-buffer
+                (let ((status
+                       (call-process mynotmuch-program nil t nil
+                                     "show"
+                                     "--format=json"
+                                     "--body=false"
+                                     "--entire-thread=false"                                     (concat "(" query ")"))))
+                  (unless (and (integerp status)
+                               (zerop status))
+                    (error "Notmuch header retrieval failed: %s"
+                           status))
+                  (goto-char (point-min))
+                  (mynotmuch--extract-messages
+                   (json-parse-buffer :array-type 'list))))))
+        (setq messages (nconc messages batch-messages)
+              ids (nthcdr (length batch) ids))))
+    messages))
+
 (deffoo mynotmuch-retrieve-headers (articles &optional group server _fetch-old)
   (when (and server
              (not (mynotmuch-server-opened server)))
@@ -119,26 +165,7 @@
                       (aref mynotmuch-articles article))
                  (error "Unknown Notmuch article: %s" article)))
            articles))
-         (messages
-          (if ids
-              (let ((query
-                     (mapconcat
-                      (lambda (id) (concat "id:" id))
-                      ids " OR ")))
-                (with-temp-buffer
-                  (let ((status
-                         (call-process mynotmuch-program nil t nil
-                                       "show"
-                                       "--format=json"
-                                       "--body=false"
-                                       "--entire-thread=false"
-                                       (concat "(" query ")"))))
-                    (unless (and (integerp status) (zerop status))
-                      (error "Notmuch header retrieval failed: %s" status))
-                    (goto-char (point-min))
-                    (mynotmuch--extract-messages
-                     (json-parse-buffer :array-type 'list)))))
-            nil))
+         (messages (mynotmuch--retrieve-headers ids))
          (by-id (make-hash-table :test 'equal)))
     (dolist (message messages)
       (puthash (gethash "id" message)
@@ -206,6 +233,113 @@
         (insert raw))
       (cons group article))))
 
+(deffoo mynotmuch-close-group (_group &optional _server)
+  t)
+
+(defun mynotmuch--tag-message (id &optional add remove)
+  "Add ADD tags and remove REMOVE tags from Notmuch message ID."
+  (unless (and (stringp id) (not (string-empty-p id)))
+    (error "Invalid Notmuch message ID: %S" id))
+  (dolist (tag (append add remove))
+    (unless (and (stringp tag)
+                 (string-match-p "\\`[[:alnum:]_-]+\\'" tag))
+      (error "Invalid Notmuch tag: %S" tag)))
+  (let ((arguments
+         (append
+          '("tag")
+          (mapcar (lambda (tag) (concat "+" tag)) add)
+          (mapcar (lambda (tag) (concat "-" tag)) remove)
+          (list "--" (concat "id:" id)))))
+    (with-temp-buffer
+      (let ((status
+             (apply #'call-process
+                    mynotmuch-program nil t nil arguments)))
+        (unless (and (integerp status) (zerop status))
+          (error "Notmuch tagging failed (exit status: %s): %s"
+                 status (buffer-string)))))
+    t))
+
+(defun mynotmuch-mark-read (id)
+  "Remove the unread tag from message ID."
+  (mynotmuch--tag-message id nil '("unread")))
+
+(defun mynotmuch-mark-unread (id)
+  "Add the unread tag to message ID."
+  (mynotmuch--tag-message id '("unread")))
+
+(defun mynotmuch-archive (id)
+  "Archive message ID."
+  (mynotmuch--tag-message id '("archive") '("inbox")))
+
+(defun mynotmuch-move-to-inbox (id)
+  "Move message ID to the inbox."
+  (mynotmuch--tag-message
+   id '("inbox") '("archive" "spam" "trash")))
+
+(defun mynotmuch-mark-spam (id)
+  "Mark message ID as spam."
+  (mynotmuch--tag-message
+   id '("spam") '("inbox" "archive" "trash")))
+
+(defun mynotmuch-move-to-trash (id)
+  "Move message ID to trash."
+  (mynotmuch--tag-message
+   id '("trash") '("inbox" "archive" "spam")))
+
+(defun mynotmuch--current-message-id ()
+  "Return the Notmuch message ID for the current Gnus article."
+  (let* ((article-current
+          (if (derived-mode-p 'gnus-article-mode)
+              gnus-article-current
+            (cons gnus-newsgroup-name
+                  (gnus-summary-article-number))))
+         (group (car article-current))
+         (article (cdr article-current)))
+    (unless (and (equal group mynotmuch-group)
+                 (integerp article)
+                 (> article 0)
+                 (< article (length mynotmuch-articles)))
+      (error "No current Notmuch article"))
+    (or (aref mynotmuch-articles article)
+        (error "No Notmuch message ID for article %s" article))))
+
+(defun mynotmuch-mark-read-current ()
+  "Mark the current Gnus article as read in Notmuch."
+  (interactive)
+  (mynotmuch-mark-read (mynotmuch--current-message-id))
+  (message "Marked read"))
+
+(defun mynotmuch-mark-unread-current ()
+  "Mark the current Gnus article as unread in Notmuch."
+  (interactive)
+  (mynotmuch-mark-unread (mynotmuch--current-message-id))
+  (message "Marked unread"))
+
+(defun mynotmuch-archive-current ()
+  "Archive the current Gnus article."
+  (interactive)
+  (mynotmuch-archive (mynotmuch--current-message-id))
+  (message "Archived"))
+
+(defun mynotmuch-inbox-current ()
+  "Move the current Gnus article to the inbox."
+  (interactive)
+  (mynotmuch-move-to-inbox (mynotmuch--current-message-id))
+  (message "Moved to inbox"))
+
+(defun mynotmuch-spam-current ()
+  "Mark the current Gnus article as spam."
+  (interactive)
+  (mynotmuch-mark-spam (mynotmuch--current-message-id))
+  (message "Marked spam"))
+
+(defun mynotmuch-trash-current ()
+  "Move the current Gnus article to trash."
+  (interactive)
+  (mynotmuch-move-to-trash (mynotmuch--current-message-id))
+  (message "Moved to trash"))
+
+(provide 'mynotmuch)
 (provide 'mynotmuch-local)
 
 ;;; mynotmuch-local.el ends here
