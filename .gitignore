@@ -73,3 +73,5 @@ private.el
 /url/
 /elfeed/
 /backups/
+/mynotmuch/local.map
+abbrev_defs

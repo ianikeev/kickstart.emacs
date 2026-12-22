@@ -2925,9 +2925,18 @@ This email setup is based on the latest edition of [[https://protesilaos.com/ema
 
 ** Gnus with the scripts as transport
 
+To enable threading with the notmuch backend we need to also enable
+
+#+begin_src shell
+# notmuch config set show.extra_headers "References; In-Reply-To"
+#+end_src
+
 #+begin_src emacs-lisp
     (with-eval-after-load 'gnus
-      (gnus-declare-backend "mynotmuch" 'mail))
+      (gnus-declare-backend "mynotmuch" 'mail)
+      (setq gnus-select-method '(nnnil "")
+            gnus-secondary-select-methods
+            '((mynotmuch "local"))))
 #+end_src
 
 ** Add Niori for development

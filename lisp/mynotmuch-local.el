@@ -14,11 +14,141 @@
     '(("inbox" . "tag:inbox")
       ("unread" . "tag:unread")
       ("sent" . "tag:sent")
-      ("archive" . "tag:archive")))
+      ("archive" . "tag:archive")
+      ("spam" . "tag:spam")
+      ("trash" . "tag:trash")))
+
+(defvoo mynotmuch-saved-queries nil)
+
+(defvoo mynotmuch-saved-queries nil
+  "Alist of saved Notmuch groups and their queries.")
+
+(defun mynotmuch--group-query (group)
+  "Return the Notmuch query associated with GROUP, or nil."
+  (or (cdr (assoc-string group mynotmuch-groups))
+      (cdr (assoc-string group mynotmuch-saved-queries))))
 
 (defvoo mynotmuch-group nil)
 (defvoo mynotmuch-articles nil)
 (defvoo mynotmuch-article-max 0)
+(defvoo mynotmuch-article-min 0)
+(defvoo mynotmuch-article-count 0)
+
+(defvoo mynotmuch-map-file
+    (expand-file-name "mynotmuch/local.map" user-emacs-directory))
+
+(defvoo mynotmuch-id-to-number
+    (make-hash-table :test 'equal))
+
+(defvoo mynotmuch-number-to-id
+    (make-hash-table :test 'eql))
+
+(defvoo mynotmuch-next-number 1)
+(defvoo mynotmuch-map-loaded nil)
+
+(defun mynotmuch--load-map ()
+  "Load the persistent Notmuch article-number map."
+  (unless mynotmuch-map-loaded
+    (let ((file mynotmuch-map-file))
+      (when (file-exists-p file)
+        (with-temp-buffer
+          (insert-file-contents file)
+          (let* ((data (read (current-buffer)))
+                 (version (plist-get data :version))
+                 (next-number (plist-get data :next-number))
+                 (entries (plist-get data :entries)))
+            (unless (and (equal version 1)
+                         (integerp next-number)
+                         (> next-number 0)
+                         (listp entries))
+              (error "Invalid Notmuch article map: %s" file))
+            (clrhash mynotmuch-id-to-number)
+            (clrhash mynotmuch-number-to-id)
+            (dolist (entry entries)
+              (let ((id (car entry))
+                    (number (cdr entry)))
+                (unless (and (stringp id)
+                             (integerp number)
+                             (> number 0)
+                             (not (gethash id mynotmuch-id-to-number))
+                             (not (gethash number
+                                           mynotmuch-number-to-id)))
+                  (error "Invalid entry in Notmuch article map: %S"
+                         entry))
+                (puthash id number mynotmuch-id-to-number)
+                (puthash number id mynotmuch-number-to-id)))
+            (when (<= next-number
+                      (or (car (sort
+                                (let (numbers)
+                                  (maphash
+                                   (lambda (number _id)
+                                     (push number numbers))
+                                   mynotmuch-number-to-id)
+                                  numbers)
+                                #'>))
+                          0))
+              (error "Invalid next article number in map: %s" file))
+            (setq mynotmuch-next-number next-number))))
+      (setq mynotmuch-map-loaded t))))
+
+(defun mynotmuch--save-map ()
+  "Atomically save the persistent Notmuch article-number map."
+  (let ((file mynotmuch-map-file)
+        entries)
+    (make-directory (file-name-directory mynotmuch-map-file) t)
+    (maphash
+     (lambda (id number)
+       (push (cons id number) entries))
+     mynotmuch-id-to-number)
+    (let ((temporary-file
+           (make-temp-file
+            (expand-file-name ".local.map-"
+                              (file-name-directory file)))))
+      (unwind-protect
+          (progn
+            (with-temp-file temporary-file
+              (let ((print-length nil)
+                    (print-level nil))
+                (prin1
+                 (list :version 1
+                       :next-number mynotmuch-next-number
+                       :entries (nreverse entries))
+                 (current-buffer))
+                (insert "\n")))
+            (rename-file temporary-file file t))
+        (when (file-exists-p temporary-file)
+          (delete-file temporary-file))))))
+
+(defun mynotmuch--number-for-id (id)
+  "Return the stable article number for message ID, assigning one if new."
+  (mynotmuch--load-map)
+  (or (gethash id mynotmuch-id-to-number)
+      (let ((number mynotmuch-next-number))
+        (puthash id number mynotmuch-id-to-number)
+        (puthash number id mynotmuch-number-to-id)
+        (setq mynotmuch-next-number (1+ number))
+        number)))
+
+(defun mynotmuch--numbers-for-ids (ids)
+  "Return stable article numbers for IDS, saving the map once if changed."
+  (mynotmuch--load-map)
+  (let ((changed nil)
+        numbers)
+    (dolist (id ids)
+      (let ((number (gethash id mynotmuch-id-to-number)))
+        (unless number
+          (setq number (mynotmuch--number-for-id id)
+                changed t))
+        (push number numbers)))
+    (when changed
+      (mynotmuch--save-map))
+    (nreverse numbers)))
+
+(defun mynotmuch--id-for-number (number)
+  "Return the message ID assigned to article NUMBER."
+  (mynotmuch--load-map)
+  (or (gethash number mynotmuch-number-to-id)
+      (error "Unknown Notmuch article number: %s" number)))
 
 (nnoo-define-basics mynotmuch)
 
@@ -37,13 +167,15 @@
   (with-current-buffer nntp-server-buffer
     (erase-buffer)
     (dolist (group mynotmuch-groups)
-      (let ((count
-             (length
-              (mynotmuch--search-message-ids (cdr group)))))
-        (insert
-         (format "%s %d 1 y\n"
-                 (car group)
-                 count))))
+      (let* ((ids (mynotmuch--search-message-ids (cdr group)))
+             (numbers
+              (sort (mynotmuch--numbers-for-ids ids) #'<)))
+        (when numbers
+          (insert
+           (format "%s %d %d y\n"
+                   (car group)
+                   (car (last numbers))
+                   (car numbers))))))
     t))
 
 (defun mynotmuch--search-message-ids (query)
@@ -64,28 +196,33 @@
           (error "Unexpected Notmuch search result"))
         ids))))
 
-(deffoo mynotmuch-request-group (group &optional server dont-check _info)
+(deffoo mynotmuch-request-group (group &optional server dont-check info)
   (when (and server
              (not (mynotmuch-server-opened server)))
     (mynotmuch-open-server server))
   (let ((query (cdr (assoc-string group mynotmuch-groups))))
     (unless query
       (error "Unknown Notmuch group: %s" group))
-    (when (or (not (equal group mynotmuch-group))
-              (not dont-check))
-      (let* ((ids (mynotmuch--search-message-ids query))
-             (articles (reverse ids)))
-        (setq mynotmuch-articles
-              (vconcat (cons nil articles))
-              mynotmuch-article-max (length articles)
-              mynotmuch-group group)))
+    (let* ((ids (mynotmuch--search-message-ids query))
+           (numbers (mynotmuch--numbers-for-ids ids))
+           (articles (sort numbers #'<)))
+      (setq mynotmuch-articles (vconcat articles)
+            mynotmuch-article-count (length articles)
+            mynotmuch-article-min
+            (if articles (car articles) 0)
+            mynotmuch-article-max
+            (if articles (car (last articles)) 0)
+            mynotmuch-group group)
+      (mynotmuch--update-unexist
+       group articles
+       (or info (gnus-get-info group))))
     (if dont-check
         t
       (nnheader-report 'mynotmuch "Opened group %s" group)
       (nnheader-insert
        "211 %d %d %d %s\n"
-       mynotmuch-article-max
-       (if (> mynotmuch-article-max 0) 1 0)
+       mynotmuch-article-count
+       mynotmuch-article-min
        mynotmuch-article-max
        (prin1-to-string group)
        t))))
@@ -156,15 +293,7 @@
     (mynotmuch-open-server server))
   (unless (equal group mynotmuch-group)
     (mynotmuch-request-group group server))
-  (let* ((ids
-          (mapcar
-           (lambda (article)
-             (or (and (integerp article)
-                      (> article 0)
-                      (< article (length mynotmuch-articles))
-                      (aref mynotmuch-articles article))
-                 (error "Unknown Notmuch article: %s" article)))
-           articles))
+  (let* ((ids (mapcar #'mynotmuch--id-for-number articles))
          (messages (mynotmuch--retrieve-headers ids))
          (by-id (make-hash-table :test 'equal)))
     (dolist (message messages)
@@ -174,64 +303,60 @@
     (with-current-buffer nntp-server-buffer
       (erase-buffer)
       (dolist (article articles)
-        (let* ((id (aref mynotmuch-articles article))
-               (headers (gethash id by-id)))
-          (when headers
-            (let ((from (mynotmuch--header-value "From" headers)))
-              (insert
-               (number-to-string article) "\t"
-               (mynotmuch--nov-field
-                (mynotmuch--header-value "Subject" headers)) "\t"
-               (mynotmuch--nov-field
-                (if (equal from "") "(nobody)" from)) "\t"
-               (mynotmuch--nov-field
-                (mynotmuch--header-value "Date" headers)) "\t"
-               (concat "<" id ">") "\t"
-               (mynotmuch--nov-field
-                (mynotmuch--header-value "References" headers)) "\t"
-               "-1\t-1\t\n"))))))
+        (let* ((id (mynotmuch--id-for-number article))
+               (headers (gethash id by-id))
+               (from (mynotmuch--header-value "From" headers))
+               (subject (mynotmuch--header-value "Subject" headers))
+               (date (mynotmuch--header-value "Date" headers))
+               (references
+                (mynotmuch--header-value "References" headers)))
+          (insert
+           (number-to-string article) "\t"
+           (mynotmuch--nov-field
+            (if (equal subject "") "(header unavailable)" subject))
+           "\t"
+           (mynotmuch--nov-field
+            (if (equal from "") "(nobody)" from))
+           "\t"
+           (mynotmuch--nov-field date) "\t"
+           (concat "<" id ">") "\t"
+           (mynotmuch--nov-field references) "\t"
+           "-1\t-1\t\n"))))
     'nov))
 
 (deffoo mynotmuch-request-article (article &optional group server buffer)
-  (let ((group (or group mynotmuch-group)))
-    (unless group
-      (error "No Notmuch group selected"))
-    (when (and server
-               (not (mynotmuch-server-opened server)))
-      (mynotmuch-open-server server))
-    (unless (equal group mynotmuch-group)
-      (mynotmuch-request-group group server))
-    (let* ((id
-            (cond
-             ((integerp article)
-              (or (and (> article 0)
-                       (< article (length mynotmuch-articles))
-                       (aref mynotmuch-articles article))
-                  (error "Unknown Notmuch article: %s" article)))
-             ((stringp article)
-              (if (string-match "\\`<\\(.*\\)>\\'" article)
-                  (match-string 1 article)
-                article))
-             (t
-              (error "Invalid Notmuch article: %s" article))))
-           (raw
-            (with-temp-buffer
-              (let ((status
-                     (call-process mynotmuch-program nil t nil
-                                   "show"
-                                   "--format=raw"
-                                   "--part=0"
-                                   (concat "id:" id))))
-                (unless (and (integerp status) (zerop status))
-                  (error "Notmuch article retrieval failed: %s" status))
-                (buffer-string))))
-           (target (or buffer nntp-server-buffer)))
-      (unless (buffer-live-p target)
-        (error "No valid destination buffer for Notmuch article"))
-      (with-current-buffer target
-        (erase-buffer)
-        (insert raw))
-      (cons group article))))
+  (when (and server
+             (not (mynotmuch-server-opened server)))
+    (mynotmuch-open-server server))
+  (let* ((id
+          (cond
+           ((integerp article)
+            (mynotmuch--id-for-number article))
+           ((stringp article)
+            (if (string-match "\\`<\\(.*\\)>\\'" article)
+                (match-string 1 article)
+              article))
+           (t
+            (error "Invalid Notmuch article: %s" article))))
+         (raw
+          (with-temp-buffer
+            (let ((status
+                   (call-process mynotmuch-program nil t nil
+                                 "show"
+                                 "--format=raw"
+                                 "--part=0"
+                                 (concat "id:" id))))
+              (unless (and (integerp status) (zerop status))
+                (error "Notmuch article retrieval failed (status: %s)"
+                       status))
+              (buffer-string))))
+         (target (or buffer nntp-server-buffer)))
+    (unless (buffer-live-p target)
+      (error "No valid destination buffer for Notmuch article"))
+    (with-current-buffer target
+      (erase-buffer)
+      (insert raw))
+    (cons (or group mynotmuch-group) article)))
 
 (deffoo mynotmuch-close-group (_group &optional _server)
   t)
@@ -295,13 +420,13 @@
                   (gnus-summary-article-number))))
          (group (car article-current))
          (article (cdr article-current)))
-    (unless (and (equal group mynotmuch-group)
+    (unless (and (or (equal group mynotmuch-group)
+                     (equal group
+                            (concat "mynotmuch:" mynotmuch-group)))
                  (integerp article)
-                 (> article 0)
-                 (< article (length mynotmuch-articles)))
+                 (> article 0))
       (error "No current Notmuch article"))
-    (or (aref mynotmuch-articles article)
-        (error "No Notmuch message ID for article %s" article))))
+    (mynotmuch--id-for-number article)))
 
 (defun mynotmuch-mark-read-current ()
   "Mark the current Gnus article as read in Notmuch."
@@ -337,7 +462,27 @@
   "Move the current Gnus article to trash."
   (interactive)
   (mynotmuch-move-to-trash (mynotmuch--current-message-id))
-  (message "Moved to trash"))
+  (message "Moved to "))
+
+(defun mynotmuch--update-unexist (group existing &optional info)
+  "Update GROUP's Gnus unexist marks from EXISTING article numbers.
+EXISTING must be the complete set of article numbers in the group."
+  (let ((info (or info (gnus-get-info group))))
+    (when info
+      (let* ((marks (gnus-info-marks info))
+             (old (assq 'unexist marks))
+             (new-ranges
+              (range-difference
+               (gnus-active (concat "mynotmuch:" group))
+               (gnus-compress-sequence existing))))
+        (unless (equal (cdr old) new-ranges)
+          (gnus-info-set-marks
+           info
+           (cons (cons 'unexist new-ranges)
+                 (assq-delete-all 'unexist (copy-tree marks)))
+           t)
+          (gnus-save-newsrc-file t)
+          t)))))
 
 (provide 'mynotmuch)
 (provide 'mynotmuch-local)
