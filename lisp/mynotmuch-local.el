@@ -20,6 +20,8 @@
 
 (defvar mynotmuch-saved-queries nil
   "Alist of saved Notmuch groups and their queries.")
+(defvar mynotmuch-temporary-queries nil
+  "Notmuch query groups available for the current Emacs session.")
 (defvar mynotmuch-queries-file
   (expand-file-name "mynotmuch/queries" user-emacs-directory))
 (defvar mynotmuch-queries-loaded nil)
@@ -79,7 +81,8 @@
   "Return the Notmuch query associated with GROUP, or nil."
   (mynotmuch--load-queries)
   (or (cdr (assoc-string group mynotmuch-groups))
-      (cdr (assoc-string group mynotmuch-saved-queries))))
+      (cdr (assoc-string group mynotmuch-saved-queries))
+      (cdr (assoc-string group mynotmuch-temporary-queries))))
 
 (defun mynotmuch-save-query (name query)
   "Save Notmuch QUERY under Gnus group NAME."
@@ -141,9 +144,11 @@
   (message "Deleted saved Notmuch query group: %s" name))
 
 (defun mynotmuch--all-groups ()
-  "Return all built-in and saved Notmuch groups."
+  "Return all built-in, saved, and temporary Notmuch groups."
   (mynotmuch--load-queries)
-  (append mynotmuch-groups mynotmuch-saved-queries))
+  (append mynotmuch-groups
+          mynotmuch-saved-queries
+          mynotmuch-temporary-queries))
 
 (defvoo mynotmuch-group nil)
 (defvoo mynotmuch-articles nil)
@@ -603,6 +608,46 @@ EXISTING must be the complete set of article numbers in the group."
            t)
           (gnus-save-newsrc-file t)
           t)))))
+
+(defun mynotmuch--exclude-temporary-groups-from-save
+    (original-function &rest arguments)
+  "Exclude temporary Notmuch groups while saving Gnus state."
+  (let ((gnus-group-list (copy-sequence gnus-group-list)))
+    (dolist (entry mynotmuch-temporary-queries)
+      (setq gnus-group-list
+            (delete (concat "mynotmuch:" (car entry))
+                    gnus-group-list)))
+    (apply original-function arguments)))
+
+(advice-add 'gnus-gnus-to-quick-newsrc-format :around
+            #'mynotmuch--exclude-temporary-groups-from-save)
+
+(advice-add 'gnus-gnus-to-newsrc-format :around
+            #'mynotmuch--exclude-temporary-groups-from-save)
+
+(defun mynotmuch-search (query)
+  "Create a temporary Gnus group for Notmuch QUERY."
+  (interactive "sNotmuch query: ")
+  (unless (and (stringp query) (not (string-empty-p query)))
+    (user-error "Notmuch query must not be empty"))
+  (mynotmuch--search-message-ids query)
+  (let* ((number 1)
+         (name (format "search-%d" number)))
+    (while (assoc-string name (mynotmuch--all-groups))
+      (setq number (1+ number)
+            name (format "search-%d" number)))
+    (let ((entry (cons name query))
+          (group (concat "mynotmuch:" name)))
+      (push entry mynotmuch-temporary-queries)
+      (condition-case err
+          (with-current-buffer gnus-group-buffer
+            (let ((gnus-dribble-ignore t))
+              (gnus-group-make-group name '(mynotmuch "local"))))
+        (error
+         (setq mynotmuch-temporary-queries
+               (delete entry mynotmuch-temporary-queries))
+         (signal (car err) (cdr err))))
+      (message "Created temporary Notmuch group: %s" group))))
 
 (provide 'mynotmuch)
 (provide 'mynotmuch-local)

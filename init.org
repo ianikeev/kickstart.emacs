@@ -2937,6 +2937,10 @@ To enable threading with the notmuch backend we need to also enable
       (setq gnus-select-method '(nnnil "")
             gnus-secondary-select-methods
             '((mynotmuch "local"))))
+
+    (with-eval-after-load 'gnus-group
+      (define-key gnus-group-mode-map (kbd "G /")
+                  #'mynotmuch-search))
 #+end_src
 
 ** Add Niori for development
