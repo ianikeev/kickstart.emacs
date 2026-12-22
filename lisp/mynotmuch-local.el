@@ -649,6 +649,13 @@ EXISTING must be the complete set of article numbers in the group."
          (signal (car err) (cdr err))))
       (message "Created temporary Notmuch group: %s" group))))
 
+(deffoo mynotmuch-request-group-description (group &optional _server)
+  (when-let ((query (mynotmuch--group-query group)))
+    (with-current-buffer nntp-server-buffer
+      (erase-buffer)
+      (insert group "\tNotmuch: " query "\n")
+      t)))
+
 (provide 'mynotmuch)
 (provide 'mynotmuch-local)
 

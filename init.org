@@ -2934,7 +2934,8 @@ To enable threading with the notmuch backend we need to also enable
 #+begin_src emacs-lisp
     (with-eval-after-load 'gnus
       (gnus-declare-backend "mynotmuch" 'mail)
-      (setq gnus-select-method '(nnnil "")
+      (setq gnus-group-line-format "%M%S%p%P%5y:%B%(%g%) %D\n"
+            gnus-select-method '(nnnil "")
             gnus-secondary-select-methods
             '((mynotmuch "local"))))
 
