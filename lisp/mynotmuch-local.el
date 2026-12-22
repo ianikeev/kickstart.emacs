@@ -18,15 +18,132 @@
       ("spam" . "tag:spam")
       ("trash" . "tag:trash")))
 
-(defvoo mynotmuch-saved-queries nil)
-
-(defvoo mynotmuch-saved-queries nil
+(defvar mynotmuch-saved-queries nil
   "Alist of saved Notmuch groups and their queries.")
+(defvar mynotmuch-queries-file
+  (expand-file-name "mynotmuch/queries" user-emacs-directory))
+(defvar mynotmuch-queries-loaded nil)
+
+(defun mynotmuch--load-queries ()
+  "Load and validate saved Notmuch queries."
+  (unless mynotmuch-queries-loaded
+    (let ((file mynotmuch-queries-file))
+      (setq mynotmuch-saved-queries nil)
+      (when (file-exists-p file)
+        (with-temp-buffer
+          (insert-file-contents file)
+          (let* ((data (read (current-buffer)))
+                 (version (plist-get data :version))
+                 (entries (plist-get data :entries))
+                 (seen (make-hash-table :test 'equal)))
+            (unless (and (equal version 1)
+                         (listp entries))
+              (error "Invalid Notmuch query file: %s" file))
+            (dolist (entry entries)
+              (let ((name (car entry))
+                    (query (cdr entry)))
+                (unless (and (stringp name)
+                             (not (string-empty-p name))
+                             (stringp query)
+                             (not (string-empty-p query))
+                             (not (assoc-string name mynotmuch-groups))
+                             (not (gethash name seen)))
+                  (error "Invalid saved Notmuch query: %S" entry))
+                (puthash name t seen)))
+            (setq mynotmuch-saved-queries entries))))
+      (setq mynotmuch-queries-loaded t))))
+
+(defun mynotmuch--save-queries ()
+  "Atomically save the Notmuch query registry."
+  (let ((file mynotmuch-queries-file))
+    (make-directory (file-name-directory file) t)
+    (let ((temporary-file
+           (make-temp-file
+            (expand-file-name ".queries-"
+                              (file-name-directory file)))))
+      (unwind-protect
+          (progn
+            (with-temp-file temporary-file
+              (let ((print-length nil)
+                    (print-level nil))
+                (prin1
+                 (list :version 1
+                       :entries mynotmuch-saved-queries)
+                 (current-buffer))
+                (insert "\n")))
+            (rename-file temporary-file file t))
+        (when (file-exists-p temporary-file)
+          (delete-file temporary-file))))))
 
 (defun mynotmuch--group-query (group)
   "Return the Notmuch query associated with GROUP, or nil."
+  (mynotmuch--load-queries)
   (or (cdr (assoc-string group mynotmuch-groups))
       (cdr (assoc-string group mynotmuch-saved-queries))))
+
+(defun mynotmuch-save-query (name query)
+  "Save Notmuch QUERY under Gnus group NAME."
+  (interactive
+   (list (read-string "Group name: ")
+         (read-string "Notmuch query: ")))
+  (mynotmuch--load-queries)
+  (unless (and (stringp name)
+               (string-match-p "\\`[^[:space:]:]+\\'" name))
+    (user-error "Invalid group name: %S" name))
+  (when (assoc-string name (mynotmuch--all-groups))
+    (user-error "Notmuch group already exists: %s" name))
+  (unless (and (stringp query)
+               (not (string-empty-p query)))
+    (user-error "Notmuch query must not be empty"))
+  (mynotmuch--search-message-ids query)
+  (let ((old-queries mynotmuch-saved-queries))
+    (setq mynotmuch-saved-queries
+          (append old-queries (list (cons name query))))
+    (condition-case err
+        (mynotmuch--save-queries)
+      (error
+       (setq mynotmuch-saved-queries old-queries)
+       (signal (car err) (cdr err)))))
+  (message "Saved Notmuch query group: %s" name))
+
+(defun mynotmuch-delete-query (name)
+  "Delete saved Notmuch query group NAME."
+  (interactive
+   (progn
+     (mynotmuch--load-queries)
+     (list
+      (completing-read
+       "Delete saved query: "
+       (mapcar #'car mynotmuch-saved-queries)
+       nil t))))
+  (mynotmuch--load-queries)
+  (unless (assoc-string name mynotmuch-saved-queries)
+    (user-error "No saved Notmuch query: %s" name))
+  (let ((old-queries mynotmuch-saved-queries))
+    (setq mynotmuch-saved-queries
+          (assoc-delete-all name mynotmuch-saved-queries))
+    (condition-case err
+        (mynotmuch--save-queries)
+      (error
+       (setq mynotmuch-saved-queries old-queries)
+       (signal (car err) (cdr err)))))
+  (when (buffer-live-p gnus-group-buffer)
+    (with-current-buffer gnus-group-buffer
+      (let ((position
+             (gnus-group-goto-group
+              (concat "mynotmuch:" name) t)))
+        (message "Gnus group lookup: %S" position)
+        (when position
+          (gnus-group-kill-group)
+          (message "Gnus group after removal: %S"
+                   (gnus-group-goto-group
+                    (concat "mynotmuch:" name) t))))))
+  (message "Deleted saved Notmuch query group: %s" name))
+
+(defun mynotmuch--all-groups ()
+  "Return all built-in and saved Notmuch groups."
+  (mynotmuch--load-queries)
+  (append mynotmuch-groups mynotmuch-saved-queries))
 
 (defvoo mynotmuch-group nil)
 (defvoo mynotmuch-articles nil)
@@ -155,9 +272,11 @@
 (deffoo mynotmuch-request-list-newsgroups (&optional _server)
   (with-current-buffer nntp-server-buffer
     (erase-buffer)
-    (dolist (group mynotmuch-groups)
+    (dolist (group (mynotmuch--all-groups))
       (insert (car group) "\t"
-              "Notmuch: " (cdr group) "\n")))
+              "Notmuch: "
+              (mynotmuch--group-query (car group))
+              "\n")))
   t)
 
 (deffoo mynotmuch-request-list (&optional server)
@@ -166,8 +285,9 @@
     (mynotmuch-open-server server))
   (with-current-buffer nntp-server-buffer
     (erase-buffer)
-    (dolist (group mynotmuch-groups)
-      (let* ((ids (mynotmuch--search-message-ids (cdr group)))
+    (dolist (group (mynotmuch--all-groups))
+      (let* ((query (mynotmuch--group-query (car group)))
+             (ids (mynotmuch--search-message-ids query))
              (numbers
               (sort (mynotmuch--numbers-for-ids ids) #'<)))
         (when numbers
@@ -200,7 +320,7 @@
   (when (and server
              (not (mynotmuch-server-opened server)))
     (mynotmuch-open-server server))
-  (let ((query (cdr (assoc-string group mynotmuch-groups))))
+  (let ((query (mynotmuch--group-query group)))
     (unless query
       (error "Unknown Notmuch group: %s" group))
     (let* ((ids (mynotmuch--search-message-ids query))
