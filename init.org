@@ -74,7 +74,6 @@ r
   - [[#add-denote][Add Denote]]
   - [[#ace-window-setup][Ace-window setup]]
   - [[#email-support-based-on-protesilaoss-setup][Email support based on Protesilaos's setup]]
-  - [[#gnus-with-the-scripts-as-transport][Gnus with the scripts as transport]]
   - [[#add-niori-for-development][Add Niori for development]]
 
 * Introduction
@@ -2921,27 +2920,6 @@ This email setup is based on the latest edition of [[https://protesilaos.com/ema
     (setq mml-secure-openpgp-sign-with-sender t)
     (add-hook 'message-setup-hook #'mml-secure-sign-pgpmime)
 
-#+end_src
-
-** Gnus with the scripts as transport
-
-To enable threading with the notmuch backend we need to also enable
-
-#+begin_src shell
-# notmuch config set show.extra_headers "References; In-Reply-To"
-#+end_src
-
-#+begin_src emacs-lisp
-    (with-eval-after-load 'gnus
-      (gnus-declare-backend "mynotmuch" 'mail)
-      (setq gnus-group-line-format "%M%S%p%P%5y:%B%(%g%) %D\n"
-            gnus-select-method '(nnnil "")
-            gnus-secondary-select-methods
-            '((mynotmuch "local"))))
-
-    (with-eval-after-load 'gnus-group
-      (define-key gnus-group-mode-map (kbd "G /")
-                  #'mynotmuch-search))
 #+end_src
 
 ** Add Niori for development
