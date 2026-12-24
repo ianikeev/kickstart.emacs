@@ -2902,7 +2902,10 @@ This email setup is based on the latest edition of [[https://protesilaos.com/ema
     ;; better-behaved email services
     (setq sendmail-program (expand-file-name "~/.local/bin/emacs-sendmail")
           message-send-mail-function #'message-send-mail-with-sendmail
-          message-sendmail-envelope-from 'header)
+          message-sendmail-envelope-from 'header
+          ;; Default behaviour, made explicit. Complete from recipients of mail you sent:
+          ;; notmuch-address-command 'internal  ; runs `notmuch address --output=sender --deduplicate=address ...`
+          notmuch-address-internal-completion '(sent nil))
 
     (setq notmuch-identities
           '("Igor Anikeev <ianikeev@fastmail.com>"
@@ -2920,6 +2923,36 @@ This email setup is based on the latest edition of [[https://protesilaos.com/ema
     (setq mml-secure-openpgp-sign-with-sender t)
     (add-hook 'message-setup-hook #'mml-secure-sign-pgpmime)
 
+    ;; EBDB
+    (use-package ebdb
+      :custom
+      ;; Single relocated database (make sure the parent directory exists)
+      (ebdb-sources (locate-user-emacs-file "ebdb/main.db"))
+      (ebdb-mua-pop-up nil) ; don't yank the EBDB window open while reading mail
+      (ebdb-notmuch-auto-update-p 'existing)) ; annotate known contacts, never auto-create records
+
+    ;; Native Notmuch glue
+    (with-eval-after-load 'notmuch
+      (require 'ebdb-notmuch)
+      ;; Hybrid TAB completion: EBDB first, live whole-index fallback.
+      (require 'ebdb-notmuch-completion))
+
+    ;; Chooser keys for the *EBDB* window (RET / C-c C-c / q).
+    ;; `ebdb-complete-enable' used to install these together with its TAB
+    ;; rebind; we skip that call, so install just the keymap part:
+    (with-eval-after-load 'ebdb
+      (require 'ebdb-complete)
+      (require 'ebdb-vcard)
+      (add-hook 'ebdb-mode-hook #'ebdb-complete-keybinding-setup))
+
+    ;; Keep notmuch's own completion dispatcher out of
+    ;; `message-completion-alist'; the hybrid entry must be the only one.
+    (setq notmuch-address-command 'as-is)
+
+    ;; Deliberately NO (ebdb-complete-enable) here: it hard-binds TAB in
+    ;; `message-mode-map' to the bare EBDB chooser, bypassing
+    ;; `message-completion-function' -- with it present the notmuch
+    ;; fallback can never fire.
 #+end_src
 
 ** Add Niori for development
