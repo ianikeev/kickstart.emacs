@@ -1,1 +1,1 @@
-((quelpa :repo "quelpa/quelpa" :fetcher github))
+((quelpa :repo "quelpa/quelpa" :fetcher github) (rexx-ts-mode :fetcher github :repo "ianikeev/rexx-ts-mode"))

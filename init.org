@@ -848,6 +848,27 @@ Only works with package.el.
       ;; (prog-mode . display-fill-column-indicator-mode) ; Display line length indicator
       (prog-mode . whitespace-mode)
       :config
+      ;; 1) rexx-ts-mode via Quelpa/GitHub
+      (unless (package-installed-p 'rexx-ts-mode)
+        (quelpa '(rexx-ts-mode :fetcher github :repo "ianikeev/rexx-ts-mode")))
+
+      ;; 2) Rexx grammar (built via M-x treesit-install-language-grammar)
+      ;; It goes to ~/.cache/tree-sitter/lib/ by default
+      ;; Recipe is in treesit-language-source-alist via treesit-auto use-package :custom
+
+      ;; 3) Load mode + helpers
+      (require 'rexx-ts-mode)
+      (require 'rexx-tools)
+      (add-hook 'rexx-ts-mode-hook #'rexx-tools-setup)
+
+      ;; 4) Eglot -> rexx-lsp (installed with pipx)
+      (setq rexx-lsp-program '("rexx-lsp"))
+      ;; (setq rexx-lsp-program '("rexx-lsp" "--regina-check"))
+      (rexx-eglot-setup)
+
+      ;; 5) Strict one-style formatting via the LSP
+      (setq rexx-format-style 'lsp-only)
+      (add-hook 'rexx-ts-mode-hook #'rexx-format-on-save-mode)
       ;; Move customization variables to a separate file and load it, avoid filling up init.el with unnecessary variables
       (setq custom-file (locate-user-emacs-file "custom-vars.el"))
       (load custom-file 'noerror 'nomessage)
@@ -1215,7 +1236,8 @@ If you want to use LSP mode check out their [[https://emacs-lsp.github.io/lsp-mo
     (use-package eglot
       :ensure nil ; Don't install eglot because it's now built-in
       :hook ((c-mode c++-mode ; Autostart lsp servers for a given mode
-                     lua-mode) ; Lua-mode needs to be installed
+                     lua-mode
+                     rexx-ts-mode) ; Lua-mode needs to be installed
              . eglot-ensure)
       :custom
       ;; Good default
@@ -1303,7 +1325,8 @@ To explore the current buffer's syntax tree, use the treesit-explore command.
       (treesit-auto-install-grammar 'always)
       ;; External packages are the only things needed here.
       (treesit-language-source-alist
-       '((gdscript "https://github.com/PrestonKnopp/tree-sitter-gdscript")
+       '((rexx "https://github.com/ianikeev/tree-sitter-rexx")
+         (gdscript "https://github.com/PrestonKnopp/tree-sitter-gdscript")
          (vue "https://github.com/ikatyang/tree-sitter-vue")))
       :config
       ;; Example how to remap external mode if it is not remapped by 'treesit-enabled-mode'.
@@ -1371,7 +1394,7 @@ Use C-SPC tab to uncomment the lines.
 
 *** Rexx (ooRexx / Regina)
 
-#+begin_src emacs-lisp
+#+begin_src emacs-lisp :tangle no
     (defvar my-rexx-checker 'rexxc
       "Syntax checker: `regina' (Regina, `regina -c') or `rexxc' (ooRexx compiler).")
 
