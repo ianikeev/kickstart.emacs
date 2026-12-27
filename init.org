@@ -1,4 +1,3 @@
-r
 #+Title: Kickstart.emacs
 #+Author: MiniApollo
 #+Description: Blazingly fast starting point for your Emacs configuration.
@@ -226,6 +225,14 @@ Gives better performance, lexical closures, and code safety, allowing local vari
 This file is loaded before anything else.
 Most of the performance tweaks are there.
 We can configure things before the GUI or other packages are loaded.
+
+*** Include private.el with personal info
+#+begin_src emacs-lisp
+    ;; Load private settings before package initialization.
+    (load (expand-file-name "private.el" user-emacs-directory)
+          'noerror
+          'nomessage)
+#+end_src
 
 ** Auto-tangle Configuration file
 Auto-Tangle Org configuration file for better startup times, it refreshes the package-quickstart file.
@@ -770,13 +777,19 @@ Only works with package.el.
 
 *** Quelpa
 #+begin_src emacs-lisp
-    (unless (package-installed-p 'quelpa)
-      (with-temp-buffer
-        (url-insert-file-contents "https://raw.githubusercontent.com/quelpa/quelpa/master/quelpa.el")
-        (eval-buffer)
-        (quelpa-self-upgrade)))
+    (use-package quelpa
+      :ensure t
+      :demand t)
 
-    (setq quelpa-checkout-melpa-p nil)
+    (use-package quelpa-use-package
+      :ensure t
+      :demand t
+      :config
+      (require 'quelpa-use-package))
+
+    (setq quelpa-checkout-melpa-p nil
+          quelpa-update-melpa-p nil
+          quelpa-upgrade-p nil)
 #+end_src
 
 ** Good Defaults
@@ -791,7 +804,7 @@ Only works with package.el.
       (savehist-mode t)
       (save-place-mode t)
 
-      ;;(inhibit-startup-screen t)  ; Disable welcome screen
+      (inhibit-startup-screen t)  ; Disable welcome screen
 
       (delete-selection-mode t)   ; Select text and delete it by typing.
       (electric-indent-mode t)  ; Turn off the weird indenting that Emacs does by default.
@@ -848,27 +861,6 @@ Only works with package.el.
       ;; (prog-mode . display-fill-column-indicator-mode) ; Display line length indicator
       (prog-mode . whitespace-mode)
       :config
-      ;; 1) rexx-ts-mode via Quelpa/GitHub
-      (unless (package-installed-p 'rexx-ts-mode)
-        (quelpa '(rexx-ts-mode :fetcher github :repo "ianikeev/rexx-ts-mode")))
-
-      ;; 2) Rexx grammar (built via M-x treesit-install-language-grammar)
-      ;; It goes to ~/.cache/tree-sitter/lib/ by default
-      ;; Recipe is in treesit-language-source-alist via treesit-auto use-package :custom
-
-      ;; 3) Load mode + helpers
-      (require 'rexx-ts-mode)
-      (require 'rexx-tools)
-      (add-hook 'rexx-ts-mode-hook #'rexx-tools-setup)
-
-      ;; 4) Eglot -> rexx-lsp (installed with pipx)
-      (setq rexx-lsp-program '("rexx-lsp"))
-      ;; (setq rexx-lsp-program '("rexx-lsp" "--regina-check"))
-      (rexx-eglot-setup)
-
-      ;; 5) Strict one-style formatting via the LSP
-      (setq rexx-format-style 'lsp-only)
-      (add-hook 'rexx-ts-mode-hook #'rexx-format-on-save-mode)
       ;; Move customization variables to a separate file and load it, avoid filling up init.el with unnecessary variables
       (setq custom-file (locate-user-emacs-file "custom-vars.el"))
       (load custom-file 'noerror 'nomessage)
@@ -880,7 +872,6 @@ Only works with package.el.
              ("C--" . text-scale-decrease)
              ("<C-wheel-up>" . text-scale-increase)
              ("<C-wheel-down>" . text-scale-decrease)))
-
     ;; Load personal settings (not saved in VC)
     (load (expand-file-name "private.el" user-emacs-directory) t)
 
@@ -1234,22 +1225,13 @@ We don't use it because Eglot is more than enough for most people.
 If you want to use LSP mode check out their [[https://emacs-lsp.github.io/lsp-mode/][documentation]] or the [[https://github.com/MiniApollo/kickstart.emacs/wiki][project wiki]] page for more information.
 #+begin_src emacs-lisp
     (use-package eglot
-      :ensure nil ; Don't install eglot because it's now built-in
-      :hook ((c-mode c++-mode ; Autostart lsp servers for a given mode
-                     lua-mode
-                     rexx-ts-mode) ; Lua-mode needs to be installed
-             . eglot-ensure)
+      :ensure nil
+      :hook ((c-mode c++-mode lua-mode rexx-ts-mode) . eglot-ensure)
       :custom
-      ;; Good default
-      (eglot-autoshutdown t) ; Shutdown unused servers.
-      (eglot-code-action-indications nil) ; Can be annoying.
-      (eglot-report-progress nil) ; Disable LSP server logs (Don't show lsp messages at the bottom, java)
-      (flymake-show-diagnostics-at-end-of-line 'short) ; IDE like errors in the editor. There is also fancy.
-      ;; Manual lsp servers
-      ;;:config
-      ;;(add-to-list 'eglot-server-programs
-      ;;             `(lua-mode . ("PATH_TO_THE_LSP_FOLDER/bin/lua-language-server" "-lsp"))) ; Adds our lua lsp server to eglot's server list
-      )
+      (eglot-autoshutdown t)
+      (eglot-code-action-indications nil)
+      (eglot-report-progress nil)
+      (flymake-show-diagnostics-at-end-of-line 'short))
 #+end_src
 
 ** Mason.el
@@ -1325,7 +1307,8 @@ To explore the current buffer's syntax tree, use the treesit-explore command.
       (treesit-auto-install-grammar 'always)
       ;; External packages are the only things needed here.
       (treesit-language-source-alist
-       '((rexx "https://github.com/ianikeev/tree-sitter-rexx")
+       '((rexx "https://github.com/ianikeev/tree-sitter-rexx"
+               nil nil "src")
          (gdscript "https://github.com/PrestonKnopp/tree-sitter-gdscript")
          (vue "https://github.com/ikatyang/tree-sitter-vue")))
       :config
@@ -1394,90 +1377,36 @@ Use C-SPC tab to uncomment the lines.
 
 *** Rexx (ooRexx / Regina)
 
-#+begin_src emacs-lisp :tangle no
-    (defvar my-rexx-checker 'rexxc
-      "Syntax checker: `regina' (Regina, `regina -c') or `rexxc' (ooRexx compiler).")
+#+begin_src emacs-lisp
+    ;; -------------------------------------------------------------------
+    ;; Rexx / ooRexx development(message "REXX QUELPA INSTALL BLOCK EXECUTED")
+    ;; -------------------------------------------------------------------
+    (message "REXX QUELPA INSTALL BLOCK EXECUTED")
 
-    (defun my-rexx-check-command (file)
-      (pcase my-rexx-checker
-        ('regina (list "regina" "-c" file "/dev/null"))
-        ('rexxc  (list "rexxc" file))))   ; check `rexxc` args on your box
+    (quelpa
+     '(rexx-ts-mode
+       :fetcher github
+       :repo "ianikeev/rexx-ts-mode")
+     :upgrade t)
 
-    (defun my-rexx-diag (buf line msg)
-      (with-current-buffer buf
-        (save-excursion
-          (save-restriction
-            (widen)
-            (goto-char (point-min))
-            (forward-line (1- (max 1 line)))
-            (flymake-make-diagnostic buf (line-beginning-position)
-                                     (line-end-position) :error msg)))))
+    (use-package rexx-ts-mode
+      :ensure t
 
-    (defun my-rexx-parse-diagnostics (out buf)
-      (let ((case-fold-search t) (diags nil))
-        (dolist (l (split-string out "[\r\n]+" t))
-          (when (and (string-match "line[ \t]+\\([0-9]+\\)" l)
-                     (string-match-p "error\\|syntax" l))
-            (push (my-rexx-diag buf
-                                (string-to-number (match-string 1 l)) l)
-                  diags)))
-        (nreverse diags)))
-
-    (defun my-rexx-flymake (report-fn &rest _args)
-      "Flymake backend: syntax-check buffer contents (even unsaved) via the interpreter."
-      (let ((buf (current-buffer))
-            (tmp (make-temp-file "rexx-check" nil ".rex")))
-        (unwind-protect
-            (progn
-              (with-current-buffer buf
-                (save-restriction (widen)
-                                  (write-region (point-min) (point-max) tmp nil 'silent)))
-              (funcall report-fn
-                       (my-rexx-parse-diagnostics
-                        (with-temp-buffer
-                          (process-file shell-file-name nil t nil shell-command-switch
-                                        (concat (mapconcat #'shell-quote-argument
-                                                           (my-rexx-check-command tmp) " ")
-                                                " 2>&1"))
-                          (buffer-string))
-                        buf)))
-          (delete-file tmp))))
-
-    (defun my-rexx-run ()
-      "Run current script with its shebang interpreter (Regina or ooRexx), or ask."
-      (interactive)
-      (unless (buffer-file-name) (user-error "Buffer is not visiting a file"))
-      (when (buffer-modified-p) (save-buffer))
-      (let ((interp (or (save-excursion
-                          (goto-char (point-min))
-                          (when (re-search-forward
-                                 "^#![ \t]*.*\\<\\(regina\\|rexx\\)\\>" nil t)
-                            (match-string 1)))
-                        (completing-read "Interpreter: " '("regina" "rexx")
-                                         nil t nil nil "regina"))))
-        (compile (format "%s %s" (shell-quote-argument interp)
-                         (shell-quote-argument buffer-file-name)))))
-
-    (defun my-rexx-check ()
-      "Syntax-check current buffer (Flymake)."
-      (interactive)
-      (unless flymake-mode (flymake-mode))
-      (flymake-start))
-
-    (use-package rexx-mode
-      :vc (:url "https://github.com/dboyes99/rexx-mode" :rev :newest)
-      :mode (("\\.rexx?\\'" . rexx-mode))          ; .rex and .rexx
-      :interpreter (("\\(rexx\\|regina\\)" . rexx-mode)) ; #!/usr/bin/rexx | regina
-      :bind (:map rexx-mode-map
-                  ("C-c C-r" . my-rexx-run)
-                  ("C-c C-k" . my-rexx-check))
       :config
-      (add-hook 'rexx-mode-hook #'flymake-mode)
-      (add-hook 'rexx-mode-hook
-                (lambda ()
-                  (add-hook 'flymake-diagnostic-functions #'my-rexx-flymake nil t)
-                  (setq-local imenu-generic-expression
-                              '(("Routines" "^[ \t]*::[ \t]*\\(ROUTINE\\|METHOD\\|CLASS\\|ATTRIBUTE\\)[ \t]+\\([A-Za-z@#$!?_][A-Za-z0-9@#$!?_.]*\\)" 2))))))
+      ;; The package contains both the major mode and editing tools.
+      (require 'rexx-tools)
+
+      ;; Register Rexx language-server integration.
+      (setq rexx-lsp-program '("rexx-lsp"))
+
+      (rexx-eglot-setup)
+
+      ;; Enable execution, syntax checking, and formatting commands.
+      (add-hook 'rexx-ts-mode-hook #'rexx-tools-setup)
+
+      ;; Strict LSP formatting.
+      (setq rexx-format-style 'lsp-only
+            rexx-enable-format-on-save t))
 #+end_src
 
 *** DONE Org Mode
