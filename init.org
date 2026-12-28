@@ -1308,7 +1308,7 @@ To explore the current buffer's syntax tree, use the treesit-explore command.
       ;; External packages are the only things needed here.
       (treesit-language-source-alist
        '((rexx "https://github.com/ianikeev/tree-sitter-rexx"
-               nil nil "src")
+               nil "src")
          (gdscript "https://github.com/PrestonKnopp/tree-sitter-gdscript")
          (vue "https://github.com/ikatyang/tree-sitter-vue")))
       :config
