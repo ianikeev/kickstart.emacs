@@ -1226,12 +1226,21 @@ If you want to use LSP mode check out their [[https://emacs-lsp.github.io/lsp-mo
 #+begin_src emacs-lisp
     (use-package eglot
       :ensure nil
-      :hook ((c-mode c++-mode lua-mode rexx-ts-mode) . eglot-ensure)
+      :hook ((c-mode c++-mode lua-mode ada-ts-mode gpr-ts-mode rexx-ts-mode) . eglot-ensure)
       :custom
       (eglot-autoshutdown t)
       (eglot-code-action-indications nil)
       (eglot-report-progress nil)
-      (flymake-show-diagnostics-at-end-of-line 'short))
+      (flymake-show-diagnostics-at-end-of-line 'short)
+      ;; these two are already eglot's defaults as of Emacs 29+ — kept here so
+      ;; they survive future default changes; `--language-gpr` points ALS at .gpr
+      (add-to-list 'eglot-server-programs '((ada-mode) . ("ada_language_server")))
+      (add-to-list 'eglot-server-programs '((gpr-mode) . ("ada_language_server" "--language-gpr")))
+      :bind
+      (:map eglot-mode-map
+                  ("C-c l r" . eglot-rename)
+                  ("C-c l a" . eglot-code-actions)
+                  ("C-c l f" . eglot-format-buffer)))
 #+end_src
 
 ** Mason.el
@@ -1409,7 +1418,17 @@ Use C-SPC tab to uncomment the lines.
             rexx-enable-format-on-save t))
 #+end_src
 
-*** DONE Org Mode
+*** Ada support
+
+#+begin_src emacs-lisp
+    (use-package ada-ts-mode
+      :ensure t) ; MELPA: auto-hooks into .ads/.adb
+
+    (use-package gpr-ts-mode
+      :ensure t) ; for *.gpr project files
+#+end_src
+
+*** Org Mode
 One of the things that Emacs is loved for.
 Once you've used it for a bit, you'll understand why people love it. Even reading about it can be inspiring!
 For example, this document is effectively the source code and descriptions bound into the one document,
